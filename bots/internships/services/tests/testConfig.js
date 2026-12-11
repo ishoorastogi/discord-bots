@@ -14,6 +14,7 @@ function runConfig(t, { settings = example, env = {}, channelId = "fixture-chann
 
     for (const file of [
         "bots/internships/config.js",
+        "bots/internships/ml-api/config.js",
         "shared/config/env.js",
         "shared/utils/logger.js",
     ]) {

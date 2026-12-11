@@ -18,5 +18,18 @@
   "backend": {
     "host": "127.0.0.1",
     "port": 8000
+  },
+
+  "ml": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 8765,
+    "requestTimeoutMs": 15000,
+    "fastRecoveryRetries": 5,
+    "fastRecoveryDelayMs": 5000,
+    "slowRecoveryRetries": 5,
+    "slowRecoveryDelayMs": 30000,
+    "maxFrameSize": 16777216,
+    "maxBatchSize": 10000
   }
 }

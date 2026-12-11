@@ -21,6 +21,7 @@ test("configuration maps the JSON schema to the public API and applies optional 
     });
     assert.deepEqual(configModule.loadRepositoryConfig(), config.repository);
     assert.deepEqual(config.backend, example.backend);
+    assert.deepEqual(config.ml, example.ml);
     const minimal = structuredClone(example);
     delete minimal.internships;
     delete minimal.discord.sendStartupTestMessage;

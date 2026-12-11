@@ -15,6 +15,7 @@ class BackendClient extends EventEmitter {
         this.reconnectDelay = 10000;
         this.reconnectTimer = null;
 
+        
         this.stopped = !enabled;
 
         this.pendingRequests = new Map();

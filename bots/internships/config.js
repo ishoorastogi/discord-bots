@@ -11,6 +11,7 @@ const {
 const {
   logInfo,
 } = require("../../shared/utils/logger");
+const { loadMLConfig } = require("./ml-api/config");
 
 let settings;
 
@@ -146,6 +147,9 @@ function loadConfig() {
       host: backendHost,
       port: backendPort,
     },
+
+    // Independent ML microservice client configuration
+    ml: loadMLConfig(settings.ml),
   };
 
   logInfo("Configuration loaded successfully.");
