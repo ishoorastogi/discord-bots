@@ -10,7 +10,7 @@ const {
     loadConfig,
 } = require("../../config");
 
-async function execute(message, client, backend) {
+async function execute(message, client, backend, args, controls) {
     const config = loadConfig();
 
     const sentInternships =
@@ -22,6 +22,14 @@ async function execute(message, client, backend) {
     const backendStatus = backend.getStatus();
 
     let backendState;
+    const mlStatus = controls?.getMLStatus?.() || {
+        enabled: false,
+        connected: false,
+    };
+    let learningStatus = null;
+    try {
+        learningStatus = await controls?.getLearningStatus?.();
+    } catch {}
 
     if (!backendStatus.enabled) {
         backendState = "Disabled";
@@ -44,7 +52,13 @@ async function execute(message, client, backend) {
             `Branch: ${config.repository.branch}`,
             `Is Muted: ${muted ? "Yes" : "No"}`,
             `Backend: ${backendState}`,
-            `Backend port: ${config.backend.port}`
+            `Backend port: ${config.backend.port}`,
+            `ML classification: ${mlStatus.enabled ? "Enabled" : "Disabled"}`,
+            `ML connection: ${mlStatus.connected ? "Connected" : "Disconnected"}`,
+            `Continuous learning: ${learningStatus?.backend ?
+                (learningStatus.backend.enabled ? "Enabled" : "Disabled") : "Unavailable"}`,
+            `Active learning polls: ${learningStatus?.activePolls ?? "Unavailable"}`,
+            `Pending learning feedback: ${learningStatus?.pendingFeedback ?? "Unavailable"}`
         ].join("\n")
     );
 }

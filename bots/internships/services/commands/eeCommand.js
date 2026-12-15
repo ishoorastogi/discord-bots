@@ -1,6 +1,9 @@
 const {
     getCurrentEEInternships,
+    getCurrentEEInternshipsDetailed,
 } = require("../getCurrentInternships");
+const { classificationSourceLabel, classificationsForInternships } = require("../classificationPresentation");
+const { registerManualLearningDelivery } = require("../manualLearningDelivery");
 
 const {
     getInternshipsToSend,
@@ -11,9 +14,10 @@ const {
     formatInternshipDate,
 } = require("../internshipDateFormatter");
 
-async function execute(message) {
-    const eeInternships =
-        await getCurrentEEInternships();
+async function execute(message, client, backend, args, controls) {
+    const detailed = typeof getCurrentEEInternshipsDetailed === "function"
+        ? await getCurrentEEInternshipsDetailed() : null;
+    const eeInternships = detailed ? detailed.internships : await getCurrentEEInternships();
 
     const {
         internshipsToSend,
@@ -30,6 +34,7 @@ async function execute(message) {
 
     const response = [
         "**Top 5 Electrical Engineering Internships**",
+        detailed && classificationSourceLabel(classificationsForInternships(internshipsToSend, detailed.classification)),
         "",
         ...internshipsToSend.map(
             (internship, index) =>
@@ -41,9 +46,13 @@ async function execute(message) {
                     `[Apply Here](${internship.applicationUrl})`,
                 ].join("\n")
         ),
-    ].join("\n\n");
+    ].filter(value => value !== null && value !== false).join("\n\n");
 
-    await message.reply(response);
+    const sentMessage = await message.reply(response);
+
+    await registerManualLearningDelivery({
+        learning: controls?.learning, message: sentMessage, internships: internshipsToSend, detailed,
+    });
 
     await saveShownInternships({
         internshipsToSend,

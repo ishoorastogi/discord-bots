@@ -14,6 +14,7 @@ function runConfig(t, { settings = example, env = {}, channelId = "fixture-chann
 
     for (const file of [
         "bots/internships/config.js",
+        "bots/internships/learning/config.js",
         "bots/internships/ml-api/config.js",
         "shared/config/env.js",
         "shared/utils/logger.js",
@@ -218,6 +219,12 @@ test("entry point uses JSON for backend and scheduling and .env for the digest c
                 digestRan = true;
                 return [];
             },
+        });
+        stub("bots/internships/learning/index.js", {
+            createLearningSubsystem: () => ({
+                start: async () => {}, stop: async () => {},
+                recordDigestDelivery: async () => {}, getStatus: async () => null,
+            }),
         });
         const cron = require("node-cron");
         cron.schedule = (schedule, callback, options) => {

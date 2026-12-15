@@ -10,6 +10,13 @@ const fixtureConfig = {
     cronSchedule: "0 8 * * *", timezone: "America/Chicago", runOnStartup: true,
     repository: { owner: "owner", repo: "repo", branch: "main", path: "listings.json" },
     backend: { host: "localhost", port: 8000 },
+    ml: {
+        enabled: true, host: "127.0.0.1", port: 8765, requestTimeoutMs: 15000,
+        fastRecoveryRetries: 5, fastRecoveryDelayMs: 5000,
+        slowRecoveryRetries: 5, slowRecoveryDelayMs: 30000,
+        maxFrameSize: 16777216, maxBatchSize: 10000,
+    },
+    digest: { limit: 7, minimumCategories: { cs: 2, ee: 1, me: 1 }, randomCandidatePoolSize: 20 },
 };
 const logger = { logInfo: mock.fn(), logWarn: mock.fn(), logError: mock.fn() };
 

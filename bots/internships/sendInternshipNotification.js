@@ -20,7 +20,7 @@ const {
  * }>} internships
  * @returns {EmbedBuilder}
  */
-function buildInternshipEmbed(internships) {
+function buildInternshipEmbed(internships, options = {}) {
     if (!Array.isArray(internships)) {
         throw new TypeError(
             "buildInternshipEmbed requires an array of internships."
@@ -33,31 +33,45 @@ function buildInternshipEmbed(internships) {
         );
     }
 
+    const description = [
+        "Here are the newest available internship listings.",
+        options.sourceLabel,
+    ].filter(Boolean).join("\n");
+    const entryByInternship = new Map(
+        (options.entries || []).map(entry => [entry.internship, entry])
+    );
+    const firstInGroup = new Set(
+        (options.groups || []).map(group => group.entries?.[0]?.internship).filter(Boolean)
+    );
     const embed = new EmbedBuilder()
         .setTitle("Top Internship Openings")
-        .setDescription(
-            "Here are the newest available internship listings."
-        )
+        .setDescription(description)
         .setTimestamp()
         .setFooter({
             text: "Summer 2027 Internship Bot",
         });
 
     internships.forEach((internship, index) => {
+        const entry = entryByInternship.get(internship);
         const location =
             internship.location || "Location not provided";
 
         const datePosted =
             formatInternshipDate(internship);
 
+        const groupPrefix = entry && firstInGroup.has(internship)
+            ? `${entry.displayCategoryLabel} — ` : "";
+        const classificationLine = entry?.fieldLabels?.length
+            ? `\n**Classifications:** ${entry.fieldLabels.join(", ")}` : "";
         embed.addFields({
             name:
-                `${index + 1}. ${internship.company} — ` +
+                `${groupPrefix}${index + 1}. ${internship.company} — ` +
                 internship.role,
             value:
                 `**Location:** ${location}\n` +
                 `**Posted:** ${datePosted}\n` +
-                `[Apply here](${internship.applicationUrl})`,
+                `[Apply here](${internship.applicationUrl})` +
+                classificationLine,
         });
     });
 
@@ -75,7 +89,8 @@ function buildInternshipEmbed(internships) {
 async function sendInternshipNotification(
     client,
     channelId,
-    internships
+    internships,
+    options = {}
 ) {
     if (!client) {
         throw new Error(
@@ -89,7 +104,7 @@ async function sendInternshipNotification(
         );
     }
 
-    const embed = buildInternshipEmbed(internships);
+    const embed = buildInternshipEmbed(internships, options);
 
     return sendMessage(client, channelId, {
         embeds: [embed],

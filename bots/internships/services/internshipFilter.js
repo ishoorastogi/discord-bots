@@ -542,6 +542,7 @@ module.exports = {
     createInternshipId,
     createLegacyInternshipId,
     getInternshipIdentityKeys,
+    getTopMatchingInternships,
     getTopInternships,
     getTopCSInternships,
     getTopMEInternships,

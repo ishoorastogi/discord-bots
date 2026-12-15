@@ -53,6 +53,41 @@ class MLClient {
     this.lastError = null;
   }
 
+  /**
+   * Performs one immediate connection attempt and, if needed, awaits the existing
+   * configured recovery cycle. It never sends a fabricated service request.
+   */
+  async connectOrRecover({ restartRecovery = false } = {}) {
+    if (this.shutDown) {
+      return { status: "cancelled", reason: "shutdown", ...this.getStatus() };
+    }
+    if (!this.enabled) {
+      return { status: "cancelled", reason: "disabled", ...this.getStatus() };
+    }
+    if (this._socketIsUsable()) {
+      return { status: "connected", alreadyConnected: true, ...this.getStatus() };
+    }
+    if (this.recoveryPromise && !restartRecovery) return this.recoveryPromise;
+    if (restartRecovery && this.recoveryPromise) {
+      this._cancelRecovery("restarted");
+      this._closeSocket();
+    }
+    try {
+      await this._connect(this.config.requestTimeoutMs, false);
+      return { status: "connected", alreadyConnected: false, ...this.getStatus() };
+    } catch (cause) {
+      if (!this.enabled || this.shutDown) {
+        return {
+          status: "cancelled",
+          reason: this.shutDown ? "shutdown" : "disabled",
+          ...this.getStatus(),
+        };
+      }
+      this.lastError = this._normalizeConnectionError(cause);
+      return this._beginRecovery();
+    }
+  }
+
   /** Sends a generic {tag, data} request and returns its complete successful envelope. */
   request(tag, data) {
     try {
@@ -97,7 +132,7 @@ class MLClient {
   disable() {
     if (this.shutDown || !this.enabled) return false;
     this.enabled = false;
-    this._cancelRecovery();
+    this._cancelRecovery("disabled");
     this._closeSocket();
     this._rejectAll(error(ERROR_CODES.CLIENT_DISABLED, "ML client is disabled"));
     this.state = "disabled";
@@ -129,7 +164,7 @@ class MLClient {
     if (this.shutDown) return;
     this.shutDown = true;
     this.enabled = false;
-    this._cancelRecovery();
+    this._cancelRecovery("shutdown");
     this._closeSocket();
     this._rejectAll(error(ERROR_CODES.CLIENT_SHUT_DOWN, "ML client has been shut down"));
     this.state = "shut_down";
@@ -382,7 +417,13 @@ class MLClient {
   }
 
   _beginRecovery() {
-    if (this.recoveryPromise || !this.enabled || this.shutDown) return;
+    if (this.recoveryPromise || !this.enabled || this.shutDown) {
+      return this.recoveryPromise || Promise.resolve({
+        status: "cancelled",
+        reason: this.shutDown ? "shutdown" : "disabled",
+        ...this.getStatus(),
+      });
+    }
     const stages = [
       ["fast", this.config.fastRecoveryRetries, this.config.fastRecoveryDelayMs],
       ["slow", this.config.slowRecoveryRetries, this.config.slowRecoveryDelayMs],
@@ -390,7 +431,7 @@ class MLClient {
     if (stages.every(([, attempts]) => attempts === 0)) {
       this.state = "recovery_exhausted";
       this.lastError = error(ERROR_CODES.RECOVERY_EXHAUSTED, "ML connection recovery exhausted");
-      return;
+      return Promise.resolve({ status: "exhausted", ...this.getStatus() });
     }
     const token = ++this.recoveryToken;
     this.state = "recovering";
@@ -401,27 +442,34 @@ class MLClient {
           this.recoveryStage = stage;
           this.recoveryAttempt = attempt;
           const proceed = await this._recoveryDelay(delay, token);
-          if (!proceed) return;
+          if (!proceed) {
+            return { status: "cancelled", reason: this.recoveryCancelReason || "cancelled", ...this.getStatus() };
+          }
           this.logger.info(`[ML] ${stage} recovery attempt ${attempt} of ${attempts}`);
           try {
             await this._connect(this.config.requestTimeoutMs, true);
-            if (token !== this.recoveryToken) return;
+            if (token !== this.recoveryToken) {
+              return { status: "cancelled", reason: this.recoveryCancelReason || "cancelled", ...this.getStatus() };
+            }
             this.recoveryStage = null;
             this.recoveryAttempt = 0;
             this.logger.info("[ML] Connection recovery succeeded");
-            return;
+            return { status: "connected", alreadyConnected: false, ...this.getStatus() };
           } catch (cause) {
             this.lastError = this._normalizeConnectionError(cause);
           }
         }
       }
-      if (token !== this.recoveryToken || !this.enabled || this.shutDown) return;
+      if (token !== this.recoveryToken || !this.enabled || this.shutDown) {
+        return { status: "cancelled", reason: this.recoveryCancelReason || "cancelled", ...this.getStatus() };
+      }
       this._closeSocket();
       this.state = "recovery_exhausted";
       this.recoveryStage = null;
       this.recoveryAttempt = 0;
       this.lastError = error(ERROR_CODES.RECOVERY_EXHAUSTED, "ML connection recovery exhausted");
       this.logger.error("[ML] Connection recovery exhausted", this.lastError);
+      return { status: "exhausted", ...this.getStatus() };
     })();
     this.recoveryPromise = run.finally(() => {
       if (token === this.recoveryToken) {
@@ -430,6 +478,7 @@ class MLClient {
         this.recoveryTimerResolve = null;
       }
     });
+    return this.recoveryPromise;
   }
 
   _recoveryDelay(delay, token) {
@@ -443,7 +492,8 @@ class MLClient {
     });
   }
 
-  _cancelRecovery() {
+  _cancelRecovery(reason = "cancelled") {
+    this.recoveryCancelReason = reason;
     this.recoveryToken += 1;
     if (this.recoveryTimer) this.timers.clearTimeout(this.recoveryTimer);
     this.recoveryTimer = null;
@@ -451,6 +501,9 @@ class MLClient {
     this.recoveryTimerResolve = null;
     this.recoveryStage = null;
     this.recoveryAttempt = 0;
+    // The cancelled async loop retains and settles its own promise. Detach it
+    // immediately so an explicit restart can own the single active cycle.
+    this.recoveryPromise = null;
   }
 }
 

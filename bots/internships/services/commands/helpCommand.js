@@ -18,6 +18,8 @@ async function execute(message) {
             "`/mute` - Mute the bot (pause automatic internship messages)",
             "`/unmute` - Unmute the bot (resume automatic internship messages)",
             "`/backend` - Help commands for the backend connection",
+            "`/ml` - Manage machine learning classification and view its status",
+            "`/learn` - Manage continuous-learning polls, feedback, training, and models",
             "`/port 8000` - Set the backend port to a four-digit number (restart required)",
             "",
             "Example: `@Internship Job Bot /cs` will return the 5 most recent CS internships.",

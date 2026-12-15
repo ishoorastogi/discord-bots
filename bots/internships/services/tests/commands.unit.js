@@ -298,7 +298,7 @@ test("/restart requires the owner and PM2, acknowledges first, and reports scrip
 
 test("command registry contains every command with unique names and callable handlers", () => {
     const { commands, commandMap } = load(commandsDirectory + "index.js");
-    assert.equal(commands.length, 20);
+    assert.equal(commands.length, 22);
     assert.equal(commandMap.get("/port").name, "/port");
     assert.equal(commandMap.get("/restart").name, "/restart");
     assert.equal(commandMap.size, commands.length);

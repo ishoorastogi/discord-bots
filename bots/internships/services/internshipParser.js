@@ -99,12 +99,6 @@ function parseInternships(json) {
         .map(normalizeListing)
         .filter(Boolean);
 
-    if (internships.length === 0) {
-        throw new Error(
-            "No active, visible internships were found in listings JSON."
-        );
-    }
-
     return internships;
 }
 

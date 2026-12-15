@@ -22,14 +22,38 @@ test("configuration maps the JSON schema to the public API and applies optional 
     assert.deepEqual(configModule.loadRepositoryConfig(), config.repository);
     assert.deepEqual(config.backend, example.backend);
     assert.deepEqual(config.ml, example.ml);
+    assert.deepEqual(config.digest, example.digest);
     const minimal = structuredClone(example);
     delete minimal.internships;
     delete minimal.discord.sendStartupTestMessage;
+    delete minimal.digest;
     const defaults = configuration(minimal).loadConfig();
     assert.equal(defaults.cronSchedule, "0 8 * * *");
     assert.equal(defaults.timezone, "America/Chicago");
     assert.equal(defaults.runOnStartup, true);
     assert.equal(defaults.sendStartupTestMessage, false);
+    assert.deepEqual(defaults.digest, {
+        limit: 7, minimumCategories: { cs: 2, ee: 1, me: 1 }, randomCandidatePoolSize: 20,
+    });
+});
+
+test("digest configuration validates limits, active fields and overlap-compatible minimums", () => {
+    const overlap = structuredClone(example);
+    overlap.digest.limit = 2;
+    overlap.digest.minimumCategories = { cs: 2, ee: 2, me: 2 };
+    assert.deepEqual(configuration(overlap).loadConfig().digest.minimumCategories, overlap.digest.minimumCategories);
+    for (const digest of [
+        { ...example.digest, limit: 0 },
+        { ...example.digest, limit: 26 },
+        { ...example.digest, randomCandidatePoolSize: 0 },
+        { ...example.digest, minimumCategories: { cyber: 1 } },
+        { ...example.digest, minimumCategories: { cs: -1 } },
+        { ...example.digest, minimumCategories: { cs: 8 } },
+    ]) {
+        const settings = structuredClone(example);
+        settings.digest = digest;
+        assert.throws(() => configuration(settings).loadConfig(), /digest/);
+    }
 });
 
 test("parseBoolean supports JSON booleans, case-insensitive strings and caller defaults", () => {

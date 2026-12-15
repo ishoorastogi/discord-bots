@@ -7,10 +7,12 @@ posting date, and sends the top results to a configured Discord channel.
 
 ## What It Does
 
-- Posts a scheduled digest of the top 5 current engineering internships.
-- Avoids repeating newly posted jobs by saving sent listings in local history.
-- Falls back to previously sent listings if there are fewer than 5 new results.
+- Posts a scheduled, grouped digest targeting 7 unique engineering internships.
+- Uses ML classification with compatible keyword fallback and displayed provenance.
+- Runs recoverable native Discord feedback polls for backend-authoritative continuous learning.
+- Avoids repeating scheduled listings by saving sent internships in local history.
 - Supports on-demand field-specific internship lookups through Discord mentions.
+- Retains ML-qualified results from successful manual lookup replies for owner-requested learning polls without advancing automatic poll progress.
 - Lets the bot owner mute, unmute, clear history, or shut down the bot.
 - Can DM users the saved internship history as JSON.
 
@@ -26,8 +28,8 @@ The file is fetched through the GitHub API. `GITHUB_TOKEN` is optional for publi
 repos, but adding one is recommended for better API rate limits.
 
 Only listings that are active, visible, have a company, role, application URL,
-and a U.S. location are considered. The role title is keyword-filtered for
-engineering-related internships.
+and a U.S. location are returned. The full parsed batch is classified by ML when
+available and by the preserved keyword classifier when ML is unavailable or disabled.
 
 ## Setup
 
@@ -60,6 +62,8 @@ In the Discord Developer Portal:
 5. Give the bot these permissions in the target channel:
    - View Channel
    - Send Messages
+   - Send Polls
+   - Read Message History
    - Embed Links
 
 Set `INTERNSHIP_CHANNEL_ID` in `.env` to the Discord text channel ID
@@ -75,6 +79,11 @@ where automatic digests should be posted.
 | `BOT_OWNER_ID` | Recommended | None | Discord user ID allowed to run owner-only commands. |
 | `GITHUB_TOKEN` | No | None | Optional token for authenticated GitHub API requests. |
 | `DISCORD_GUILD_ID` | No | None | Present in `bots/internships/.env.example`, but not used by the current entry point. |
+| `ML_LEARNING_MANAGEMENT_TOKEN` | For learning management | None | Shared secret used only for owner `/learn` management requests. |
+| `LEARNING_POLL_CHANNEL_ID` | No | `INTERNSHIP_CHANNEL_ID` | Native learning-poll destination. |
+| `LEARNING_ADMIN_CHANNEL_ID` | Recommended | None | Training and model lifecycle notifications. |
+| `LEARNING_STATE_PATH` | No | `data/learningState.json` | Recoverable frontend interaction state. |
+| `LEARNING_HISTORICAL_CANDIDATE_AGE_DAYS` | No | `30` | Unpolled historical learning-candidate retention; valid range 1–3650 days. |
 
 ## JSON Configuration
 
@@ -93,6 +102,14 @@ after changing either configuration file.
 | `internships.timezone` | No | `America/Chicago` | Timezone used by the cron schedule. |
 | `backend.host` | Yes | None | TCP backend hostname or IP address. |
 | `backend.port` | Yes | None | TCP backend port, as a JSON integer from 1 to 65535. |
+| `digest.limit` | No | `7` | Scheduled digest target, from 1 through 25. |
+| `digest.minimumCategories` | No | `{"cs":2,"ee":1,"me":1}` | Overlap-aware category minimums. |
+| `digest.randomCandidatePoolSize` | No | `20` | Newest remaining candidates available for random fill. |
+
+Continuous-learning architecture, configuration, commands, recovery guarantees,
+and limitations are documented in [`learning/README.md`](learning/README.md).
+The isolated live-verification procedure is in
+[`learning/PHASE4C_HANDOFF.md`](learning/PHASE4C_HANDOFF.md).
 
 ## Running The Bot
 
@@ -146,6 +163,8 @@ example:
 | `/me` | Anyone | Replies with the top 5 Mechanical Engineering internships. |
 | `/ee` | Anyone | Replies with the top 5 Electrical Engineering internships. |
 | `/bm` | Anyone | Replies with the top 5 Biomedical Engineering internships. |
+| `/ce` | Anyone | Replies with the top 5 Computer Engineering internships. |
+| `/latest` | Anyone | Replies with the 5 newest general engineering internships. |
 | `/random` | Anyone | Replies with 5 random previously sent internships. |
 | `/sendmeall` | Anyone | DMs the full saved internship history as JSON. |
 | `/sendmecs` | Anyone | DMs saved CS internship history as JSON. |
@@ -155,15 +174,26 @@ example:
 | `/clear` | Bot owner | Clears saved internship history. |
 | `/kill` | Bot owner | Shuts down the bot process. |
 | `/restart` | Bot owner | Restarts only this bot through PM2. |
+| `/backend` | Bot owner | Manages the independent résumé backend connection. |
+| `/ml` | Bot owner | Manages ML enablement/recovery and displays detailed ML status. |
 
 Owner-only commands require `BOT_OWNER_ID` to match the Discord user ID of the
 message author.
+
+Successful `/latest`, `/cs`, `/ce`, `/ee`, `/me`, and `/bm` replies retain
+genuine ML-qualified records in the durable historical learning pool. They do
+not increment the automatic learning counter or enter the current-cycle pool.
+Legacy fallback results remain fully deliverable but are not converted into
+learning candidates. After, for example, two distinct five-result `/cs`
+replies, the owner can run `/learn poll`; the existing backend remains
+authoritative for candidate eligibility and selection.
 
 ## Saved State
 
 The bot writes local JSON state under `bots/internships/data/`.
 
 - `botState.json` stores whether scheduled digests are muted.
+- `mlState.json` stores only persisted ML enablement.
 - `sentInternships.json` is created at runtime and stores internships already
   shown by scheduled digests or field-specific commands.
 
@@ -182,12 +212,16 @@ npm run test
 fails, and the command returns a nonzero exit code if any suite fails.
 
 The unit suites live in `services/tests/`. They exercise every application
-function, including all 17 commands, configuration, parsing, ranking, history,
+function, including all 21 commands, configuration, parsing, ranking, history,
 bot state, Greenhouse polling, Discord helpers, GitHub fetching, TCP connection
 lifecycle, resume uploads, and entry-point event handlers. Dependencies are
 stubbed at their boundaries; filesystem tests use memory or temporary directories.
 The unit suite does not need credentials or network access and does not modify
 the bot's saved data or connect to Discord/the backend.
+
+Production ML architecture, digest selection, runtime controls, smoke tests, outage
+steps, deployment notes, and the Discord checklist are documented in
+[`PRODUCTION_ML.md`](./PRODUCTION_ML.md).
 
 To report application coverage and enforce 100% function coverage (verified with
 Node.js 22.16.0):

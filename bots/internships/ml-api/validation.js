@@ -60,7 +60,8 @@ function validateResponseEnvelope(response, expectedTag) {
   if (!response || typeof response !== "object" || Array.isArray(response)) {
     throw error(ERROR_CODES.INVALID_RESPONSE, "ML response must be an object");
   }
-  if (response.tag !== expectedTag || typeof response.success !== "boolean") {
+  if (typeof response.success !== "boolean" ||
+      (response.tag !== expectedTag && !(response.success === false && response.tag === null))) {
     throw error(ERROR_CODES.UNEXPECTED_RESPONSE, "ML response does not match the pending request tag");
   }
   if (!response.success) {

@@ -2,7 +2,7 @@ const {
     logInfo,
 } = require("../../../../shared/utils/logger");
 
-async function execute(message, client) {
+async function execute(message, client, backend, args, controls) {
     const ownerId = process.env.BOT_OWNER_ID;
 
     if (!ownerId || message.author.id !== ownerId) {
@@ -20,9 +20,12 @@ async function execute(message, client) {
         `Shutdown requested by ${message.author.tag}.`
     );
 
-    client.destroy();
-
-    process.exit(0);
+    if (controls?.shutdown) {
+        await controls.shutdown(0);
+    } else {
+        client.destroy();
+        process.exit(0);
+    }
 }
 
 module.exports = {

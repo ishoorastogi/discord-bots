@@ -12,6 +12,7 @@ const {
   logInfo,
 } = require("../../shared/utils/logger");
 const { loadMLConfig } = require("./ml-api/config");
+const { loadLearningConfig } = require("./learning/config");
 
 let settings;
 
@@ -76,6 +77,49 @@ function loadRepositoryConfig() {
     branch: getSetting("github.repoBranch"),
     path: getSetting("github.repoPath"),
   };
+}
+
+const DEFAULT_DIGEST_CONFIG = Object.freeze({
+  limit: 7,
+  minimumCategories: Object.freeze({ cs: 2, ee: 1, me: 1 }),
+  randomCandidatePoolSize: 20,
+});
+
+const ACTIVE_DIGEST_FIELDS = new Set(["cs", "ee", "me", "ce", "bm"]);
+
+function loadDigestConfig(value = settings.digest) {
+  const source = value === undefined ? DEFAULT_DIGEST_CONFIG : value;
+  if (!source || typeof source !== "object" || Array.isArray(source)) {
+    throw new Error("Invalid config.json digest: expected an object");
+  }
+  const limit = source.limit ?? DEFAULT_DIGEST_CONFIG.limit;
+  const randomCandidatePoolSize = source.randomCandidatePoolSize ??
+    DEFAULT_DIGEST_CONFIG.randomCandidatePoolSize;
+  const minimumCategories = source.minimumCategories ??
+    DEFAULT_DIGEST_CONFIG.minimumCategories;
+  if (!Number.isInteger(limit) || limit <= 0 || limit > 25) {
+    throw new Error("Invalid config.json digest.limit: expected an integer from 1 to 25");
+  }
+  if (!Number.isInteger(randomCandidatePoolSize) || randomCandidatePoolSize <= 0) {
+    throw new Error("Invalid config.json digest.randomCandidatePoolSize: expected a positive integer");
+  }
+  if (!minimumCategories || typeof minimumCategories !== "object" ||
+      Array.isArray(minimumCategories)) {
+    throw new Error("Invalid config.json digest.minimumCategories: expected an object");
+  }
+  const validatedMinimums = {};
+  for (const [field, minimum] of Object.entries(minimumCategories)) {
+    if (!ACTIVE_DIGEST_FIELDS.has(field)) {
+      throw new Error(`Invalid config.json digest.minimumCategories.${field}: unsupported active retrieval field`);
+    }
+    if (!Number.isInteger(minimum) || minimum < 0 || minimum > limit) {
+      throw new Error(
+        `Invalid config.json digest.minimumCategories.${field}: expected an integer from 0 to digest.limit`
+      );
+    }
+    validatedMinimums[field] = minimum;
+  }
+  return { limit, minimumCategories: validatedMinimums, randomCandidatePoolSize };
 }
 
 function setBackendPort(port) {
@@ -150,6 +194,14 @@ function loadConfig() {
 
     // Independent ML microservice client configuration
     ml: loadMLConfig(settings.ml),
+
+    // Scheduled internship digest allocation
+    digest: loadDigestConfig(),
+
+    // Backend enablement is intentionally not duplicated here.
+    learning: loadLearningConfig(settings.learning, process.env, {
+      defaultChannelId: getEnv("INTERNSHIP_CHANNEL_ID"),
+    }),
   };
 
   logInfo("Configuration loaded successfully.");
@@ -161,5 +213,6 @@ module.exports = {
   loadConfig,
   loadRepositoryConfig,
   parseBoolean,
+  loadDigestConfig,
   setBackendPort,
 };

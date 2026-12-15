@@ -361,6 +361,48 @@ test("disablement destroys a connection that is still being established", async 
   await ml.shutdown();
 });
 
+test("connectOrRecover establishes transport without submitting a fabricated request", async t => {
+  let requests = 0;
+  const server = await startServer(() => { requests += 1; });
+  const ml = client(server.port);
+  t.after(async () => { await ml.shutdown(); await server.close(); });
+  const outcome = await ml.connectOrRecover();
+  assert.equal(outcome.status, "connected");
+  assert.equal(ml.getStatus().connected, true);
+  assert.equal(requests, 0);
+});
+
+test("connectOrRecover exposes exhaustion and keeps ML enabled for future attempts", async () => {
+  const port = await unusedPort();
+  const ml = client(port, {
+    requestTimeoutMs: 50, fastRecoveryRetries: 1, fastRecoveryDelayMs: 1,
+    slowRecoveryRetries: 1, slowRecoveryDelayMs: 1,
+  });
+  const outcome = await ml.connectOrRecover();
+  assert.equal(outcome.status, "exhausted");
+  assert.equal(ml.isEnabled(), true);
+  assert.equal(ml.getStatus().state, "recovery_exhausted");
+  await ml.shutdown();
+});
+
+test("manual recovery restart is single-cycle and disablement cancels pending outcomes", async () => {
+  const port = await unusedPort();
+  const ml = client(port, {
+    requestTimeoutMs: 50, fastRecoveryRetries: 3, fastRecoveryDelayMs: 100,
+    slowRecoveryRetries: 0,
+  });
+  const first = ml.connectOrRecover();
+  await eventually(() => ml.getStatus().recovering);
+  const second = ml.connectOrRecover({ restartRecovery: true });
+  assert.equal((await first).status, "cancelled");
+  await eventually(() => ml.getStatus().recovering);
+  ml.disable();
+  const cancelled = await second;
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelled.reason, "disabled");
+  await ml.shutdown();
+});
+
 test("public failures use MLClientError and internship responses enforce ids/status/categories/cardinality", async t => {
   let mode = "count";
   const server = await startServer((request, socket) => {

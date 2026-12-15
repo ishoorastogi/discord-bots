@@ -6,9 +6,8 @@ const {
     getInternshipIdentityKeys,
 } = require("./internshipFilter");
 
-const {
-    getCurrentInternships,
-} = require("./getCurrentInternships");
+const { selectDigestInternships } = require("./digestSelection");
+const { logWarn } = require("../../../shared/utils/logger");
 
 const {
     sendInternshipNotification,
@@ -185,26 +184,54 @@ async function saveShownInternships({
 async function runInternshipDigest({
     client,
     channelId,
-    limit = 5,
+    retrievalService,
+    digestConfig,
+    random = Math.random,
+    onDelivered,
 }) {
-    const rankedInternships =
-        await getCurrentInternships();
-
-    const {
-        internshipsToSend,
+    if (!retrievalService || typeof retrievalService.classifyCurrentInternships !== "function") {
+        throw new TypeError("Scheduled digest requires the production retrieval service");
+    }
+    const { classification } = await retrievalService.classifyCurrentInternships();
+    const sentInternships = await readSentInternships();
+    const selection = selectDigestInternships({
+        classification,
         sentInternships,
-        sentIds,
-    } = await getInternshipsToSend(
-        rankedInternships,
-        limit
-    );
+        config: digestConfig,
+        random,
+    });
+    const internshipsToSend = selection.internships;
+    if (Object.keys(selection.diagnostics.unmetMinimums).length > 0) {
+        logWarn(`[ML] Digest category minimums unmet: ${JSON.stringify(selection.diagnostics.unmetMinimums)}`);
+    }
+    if (internshipsToSend.length === 0) return [];
 
-    await sendInternshipNotification(
+    const message = await sendInternshipNotification(
         client,
         channelId,
-        internshipsToSend
+        internshipsToSend,
+        {
+            entries: selection.entries,
+            groups: selection.groups,
+            sourceLabel: selection.sourceLabel,
+        }
     );
 
+    if (typeof onDelivered === "function") {
+        try {
+            await onDelivered({
+                message,
+                channelId,
+                entries: selection.entries,
+                internships: internshipsToSend,
+            });
+        } catch (cause) {
+            logWarn(`[Learning] Could not persist successful digest delivery: ${cause.code || cause.message}`);
+        }
+    }
+
+    const sentIds = new Set();
+    for (const internship of sentInternships) addIdentityKeys(sentIds, internship);
     await saveShownInternships({
         internshipsToSend,
         sentInternships,

@@ -79,16 +79,25 @@ test("digest sends selected jobs before saving and propagates delivery failures"
         });
         const digest = load(bot + "services/runInternshipDigest.js", {
             "fs/promises": file,
-            [bot + "services/getCurrentInternships.js"]: { getCurrentInternships: async () => [job()] },
             [bot + "sendInternshipNotification.js"]: { sendInternshipNotification: send },
         });
+        const currentJob = job();
+        const retrievalService = {
+            classifyCurrentInternships: async () => ({
+                classification: {
+                    source: "legacy",
+                    classifications: [{ internship: currentJob, fields: ["general", "cs"], source: "legacy" }],
+                },
+            }),
+        };
+        const digestConfig = { limit: 7, minimumCategories: { cs: 2, ee: 1, me: 1 }, randomCandidatePoolSize: 20 };
         if (fails) {
-            await assert.rejects(digest.runInternshipDigest({ client: {}, channelId: "channel" }), /send failed/);
+            await assert.rejects(digest.runInternshipDigest({ client: {}, channelId: "channel", retrievalService, digestConfig }), /send failed/);
             assert.equal(file.writeFile.mock.callCount(), 0);
         } else {
             const client = {};
-            assert.deepEqual(await digest.runInternshipDigest({ client, channelId: "channel" }), [job()]);
-            called(send, client, "channel", [job()]);
+            assert.deepEqual(await digest.runInternshipDigest({ client, channelId: "channel", retrievalService, digestConfig }), [currentJob]);
+            assert.deepEqual(send.mock.calls[0].arguments.slice(0, 3), [client, "channel", [currentJob]]);
             assert.deepEqual(file.value(), [job()]);
         }
     }

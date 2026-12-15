@@ -31,5 +31,33 @@
     "slowRecoveryDelayMs": 30000,
     "maxFrameSize": 16777216,
     "maxBatchSize": 10000
+  },
+
+  "digest": {
+    "limit": 7,
+    "minimumCategories": {
+      "cs": 2,
+      "ee": 1,
+      "me": 1
+    },
+    "randomCandidatePoolSize": 20
+  },
+
+  "learning": {
+    "postsPerPoll": 10,
+    "pollDurationHours": 24,
+    "candidateMaxAgeMs": 604800000,
+    "historicalCandidateAgeDays": 30,
+    "reconciliationIntervalMs": 300000,
+    "feedbackIntervalMs": 60000,
+    "statusIntervalMs": 300000,
+    "eventIntervalMs": 120000,
+    "recoveryIntervalMs": 120000,
+    "statusStaleMs": 120000,
+    "retryBaseMs": 30000,
+    "retryMaxMs": 1800000,
+    "maximumSimultaneousPolls": null,
+    "feedbackRetriesEnabled": true,
+    "eventRetrievalEnabled": true
   }
 }

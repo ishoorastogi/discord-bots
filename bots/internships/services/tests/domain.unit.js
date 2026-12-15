@@ -22,9 +22,13 @@ test("parser normalizes array/string locations, IDs, dates and required fields",
     assert.equal(results[1].location, "NYC, Remote");
 });
 
-for (const [input, error] of [[null, /non-empty/], [" ", /non-empty/], ["{", /Failed to parse/], ["{}", /array/], ["[]", /No active/]]) {
+for (const [input, error] of [[null, /non-empty/], [" ", /non-empty/], ["{", /Failed to parse/], ["{}", /array/]]) {
     test(`parser rejects unusable input ${JSON.stringify(input)}`, () => assert.throws(() => parser.parseInternships(input), error));
 }
+test("parser returns an empty result for a valid repository with no active visible listings", () => {
+    assert.deepEqual(parser.parseInternships("[]"), []);
+    assert.deepEqual(parser.parseInternships(JSON.stringify([listing({ active: false })])), []);
+});
 
 test("date helpers support seconds, milliseconds, numeric strings, legacy labels and missing dates", () => {
     const seconds = Date.UTC(2026, 0, 2) / 1000;

@@ -1,6 +1,16 @@
 const cron = require("node-cron");
 const { Events } = require("discord.js");
 const BackendClient = require("./api/backendClient");
+const { createMLClient } = require("./ml-api");
+const { createClassificationCoordinator } = require("./classification");
+const {
+  createInternshipRetrievalService,
+  configureInternshipRetrievalService,
+} = require("./services/getCurrentInternships");
+const { getMLEnabled, setMLEnabled } = require("./services/mlState");
+const { createGracefulShutdown } = require("./services/lifecycle");
+const { cancelPendingMLNotification } = require("./services/commands/mlCommands");
+const { createLearningSubsystem } = require("./learning");
 
 const {
   getBackendEnabled,
@@ -40,6 +50,11 @@ const backend = new BackendClient(
   config.backend.port,
   getBackendEnabled()
 );
+let mlClient;
+let retrievalService;
+let lifecycle;
+let learningSubsystem = null;
+let classificationEnabled;
 
 async function runDigest() {
   try {
@@ -53,7 +68,11 @@ async function runDigest() {
     const internships = await runInternshipDigest({
       client,
       channelId: config.internshipChannelId,
-      limit: 5,
+      retrievalService,
+      digestConfig: config.digest,
+      ...(learningSubsystem ? {
+        onDelivered: delivery => learningSubsystem.recordDigestDelivery(delivery),
+      } : {}),
     });
 
     logInfo(
@@ -71,6 +90,12 @@ client.once(Events.ClientReady, async (readyClient) => {
   logInfo(
     `Logged in as ${readyClient.user.tag}`
   );
+
+  if (learningSubsystem) {
+    void learningSubsystem.start().catch(error => {
+      logError("Continuous learning frontend failed to initialize; ordinary bot operation will continue", error);
+    });
+  }
 
   cron.schedule(
     config.cronSchedule,
@@ -109,6 +134,13 @@ client.on(Events.MessageCreate, async (message) => {
       enableBackend,
       disableBackend,
       getBackendStatus,
+      enableML,
+      disableML,
+      getMLStatus,
+      connectML,
+      learning: learningSubsystem,
+      getLearningStatus: options => learningSubsystem?.getStatus(options),
+      shutdown,
     }
   );
 });
@@ -133,6 +165,65 @@ function getBackendStatus() {
   return backend.getStatus();
 }
 
+async function enableML() {
+  await setMLEnabled(true);
+  classificationEnabled = true;
+  mlClient.enable();
+  return getMLStatus();
+}
 
+async function disableML() {
+  await setMLEnabled(false);
+  classificationEnabled = false;
+  return getMLStatus();
+}
 
-client.login(config.discordToken);
+function getMLStatus() {
+  const status = mlClient.getStatus();
+  if (!config.learning) return status;
+  return { ...status, enabled: classificationEnabled, transportEnabled: status.enabled };
+}
+
+function connectML(options) {
+  return mlClient.connectOrRecover(options);
+}
+
+function shutdown(exitCode = 0) {
+  return lifecycle.shutdown(exitCode);
+}
+
+async function start() {
+  const persistedEnabled = getMLEnabled(config.ml.enabled);
+  classificationEnabled = persistedEnabled;
+  mlClient = createMLClient({ ...config.ml, enabled: persistedEnabled });
+  const coordinator = createClassificationCoordinator({
+    mlClient,
+    isClassificationEnabled: () => classificationEnabled,
+  });
+  retrievalService = createInternshipRetrievalService({ coordinator });
+  configureInternshipRetrievalService(retrievalService);
+  if (config.learning) {
+    // Keep the shared transport available for learning even when classification
+    // is logically disabled and all retrieval uses the legacy classifier.
+    if (!mlClient.isEnabled()) mlClient.enable();
+    learningSubsystem = createLearningSubsystem({
+      mlClient,
+      discordClient: client,
+      config: config.learning,
+      isMuted,
+    });
+  }
+  lifecycle = createGracefulShutdown({
+    mlClient,
+    backend,
+    discordClient: client,
+    learningSubsystem,
+    cancelPendingMLNotification,
+  });
+  lifecycle.register();
+  await client.login(config.discordToken);
+}
+
+start().catch(error => {
+  logError("Failed to start Internship Bot", error);
+});

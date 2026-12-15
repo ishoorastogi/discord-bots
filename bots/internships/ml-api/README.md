@@ -78,6 +78,7 @@ mlClient.disable();       // rejects pending work and cancels recovery
 mlClient.enable();        // permits later requests; connection remains lazy
 mlClient.isEnabled();     // runtime enablement, not service availability
 mlClient.getStatus();     // connection/recovery diagnostic snapshot
+await mlClient.connectOrRecover({ restartRecovery: true }); // explicit observed transport recovery
 await mlClient.shutdown(); // permanent cleanup; idempotent
 ```
 
@@ -85,6 +86,11 @@ await mlClient.shutdown(); // permanent cleanup; idempotent
 stage/attempt, queued request count, and the last structured error code. States
 are `disabled`, `disconnected`, `connecting`, `connected`, `recovering`,
 `recovery_exhausted`, and `shut_down`.
+
+`connectOrRecover()` performs one immediate transport attempt and then observes the
+existing configured recovery cycle. It resolves with `connected`, `exhausted`, or
+`cancelled` (disable/shutdown/restart); it does not submit a request or create another
+retry scheduler. `restartRecovery` safely replaces an active manual cycle.
 
 ## Configuration
 

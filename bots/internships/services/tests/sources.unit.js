@@ -80,6 +80,19 @@ for (const [name, title] of [
         const current = load(bot + "services/getCurrentInternships.js", {
             [bot + "repos/readInternshipRepo.js"]: { readInternshipRepo: async () => ({ content }) },
         });
+        const { classifyLegacyInternship } = require("../../classification");
+        current.configureInternshipRetrievalService(current.createInternshipRetrievalService({
+            coordinator: {
+                classifyInternships: async internships => ({
+                    source: "legacy",
+                    classifications: internships.map((internship, index) => ({
+                        internship, identity: internship.id || String(index),
+                        fields: classifyLegacyInternship(internship).fields, source: "legacy",
+                    })),
+                    diagnostics: {},
+                }),
+            },
+        }));
         const results = await current[`getCurrent${name}Internships`]();
         assert.deepEqual(results.map(item => item.id), ["fresh", "old"]);
     });
@@ -90,6 +103,9 @@ test("current internships propagates source and parser failures", async () => {
         const current = load(bot + "services/getCurrentInternships.js", {
             [bot + "repos/readInternshipRepo.js"]: { readInternshipRepo },
         });
+        current.configureInternshipRetrievalService(current.createInternshipRetrievalService({
+            coordinator: { classifyInternships: async () => ({ classifications: [] }) },
+        }));
         await assert.rejects(current.getCurrentInternships());
     }
 });

@@ -16,6 +16,8 @@ const clearCommand = require("./clearCommand");
 const muteCommand = require("./muteCommand");
 const unmuteCommand = require("./unmuteCommand");
 const backendCommand = require("./backendCommands");
+const mlCommand = require("./mlCommands");
+const learnCommand = require("./learnCommand");
 const setBackendPortCommand = require("./setBackendPortCommand");
 
 // Discipline-specific commands
@@ -47,6 +49,8 @@ const commands = [
     muteCommand,
     unmuteCommand,
     backendCommand,
+    mlCommand,
+    learnCommand,
     setBackendPortCommand,
     csCommand,
     meCommand,

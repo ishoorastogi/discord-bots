@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const { DEFAULT_ML_CONFIG, loadMLConfig } = require("../config");
 const { ERROR_CODES } = require("../errors");
 const { encodeFrame, FrameDecoder } = require("../protocol");
+const { validateResponseEnvelope } = require("../validation");
 
 test("configuration exposes the approved defaults", () => {
   assert.deepEqual(loadMLConfig({}, {}), DEFAULT_ML_CONFIG);
@@ -104,4 +105,14 @@ test("decoder rejects zero/oversized lengths, malformed JSON, and invalid chunks
     error => error.code === ERROR_CODES.MALFORMED_JSON
   );
   assert.throws(() => new FrameDecoder(10).push("not a buffer"), /must be a Buffer/);
+});
+
+test("failure envelopes may use a null tag without being mistaken for transport success", () => {
+  assert.throws(() => validateResponseEnvelope({
+    tag: null,
+    success: false,
+    error: { code: "UNAUTHORIZED", message: "denied" },
+  }, "learning_enable"), error =>
+    error.code === ERROR_CODES.SERVER_ERROR && error.details.serverCode === "UNAUTHORIZED"
+  );
 });

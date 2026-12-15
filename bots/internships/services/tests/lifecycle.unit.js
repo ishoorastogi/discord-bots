@@ -115,7 +115,8 @@ test("entry point wires login, backend connection, ready/scheduled digests, ment
     called(digest, {
         client,
         channelId: fixtureConfig.internshipChannelId,
-        limit: 5
+        retrievalService: digest.mock.calls[0].arguments[0].retrievalService,
+        digestConfig: fixtureConfig.digest
     });
 
     // Verify cron scheduling
