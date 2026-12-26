@@ -1,0 +1,43 @@
+name: brotherhood-bot
+
+services:
+  brotherhood-bot:
+    container_name: brotherhood-bot
+    image: brotherhood-bot:local
+
+    build:
+      context: ../../..
+      dockerfile: bots/brotherhood/docker/Dockerfile
+
+    restart: unless-stopped
+
+    env_file:
+      - ../../../shared/dbs/.env
+      - ../.env
+
+    environment:
+      NODE_ENV: production
+      DB_HOST: postgres
+      DB_PORT: "5432"
+
+    networks:
+      - ttkz-network
+
+    stop_grace_period: 30s
+
+    security_opt:
+      - no-new-privileges:true
+
+    cap_drop:
+      - ALL
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  ttkz-network:
+    external: true
+    name: ttkz-network

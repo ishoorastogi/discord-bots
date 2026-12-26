@@ -1,0 +1,34 @@
+# Unrelated applications
+bots/*
+!bots/brotherhood
+!bots/brotherhood/**
+
+# Git metadata
+.git
+**/.git
+
+# Environment files and credentials
+**/.env
+**/.env.*
+
+# Local dependencies
+**/node_modules
+
+# Operating system files
+**/.DS_Store
+
+# Logs
+**/logs
+**/*.log
+
+# Development and testing
+**/tests
+**/test-scripts
+**/test-data
+**/coverage
+
+# Documentation
+**/*.md
+
+# Docker configuration
+**/docker

@@ -10,7 +10,6 @@ REPO_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
 # PM2 processes to update
 BOTS=(
     "internship-bot"
-    "brotherhood-bot"
 )
 
 cd "$REPO_DIR"

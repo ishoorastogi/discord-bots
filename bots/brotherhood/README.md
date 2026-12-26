@@ -1,4 +1,18 @@
-Run `npm run start:brotherhood` from the repository root.
+The Brotherhood Bot is deployed with Docker Compose. From the repository root,
+build and start it with:
+
+```sh
+bots/brotherhood/docker/scripts/build-container.sh
+```
+
+The image runs as the unprivileged Node user. The container drops all Linux
+capabilities, enables `no-new-privileges`, and has no Docker socket, Docker CLI,
+host access, or elevated privileges. Compose uses `restart: unless-stopped`.
+The lifecycle helper scripts in `bots/brotherhood/docker/scripts` build/start,
+follow logs, explicitly restart, or stop the container from the host.
+
+For local development outside Docker, `npm run start:brotherhood` remains
+available from the repository root.
 Configure shared `DB_HOST`, `DB_PORT`, and `DB_NAME` in `shared/dbs/.env`.
 Keep Brotherhood's `DB_USER` and `DB_PASSWORD` in `bots/brotherhood/.env`.
 `shared/dbs/config.js` loads the shared connection settings so other applications
@@ -13,6 +27,14 @@ Use `@Brotherhood Bot /status` to see the bot's Discord readiness, cache status
 health checks.
 Use `@Brotherhood Bot /help` to see available commands. Unknown commands point to
 this help message.
+
+Only the bot owner configured by `BOT_OWNER_ID` can use `/restart`. The command
+waits until Discord accepts the `Restarting the bot...` reply, then sends
+`SIGTERM` to its own process. The existing graceful shutdown handler disconnects
+the Discord client and PostgreSQL before exiting. Docker Compose then starts the
+bot again under `restart: unless-stopped`. The command neither controls Docker
+nor accesses the host, so it depends on the bot running in the Compose service;
+outside Docker it performs a graceful shutdown without an automatic restart.
 
 Member lookup, imports, updates, and confirmed deletions use the shared PostgreSQL
 scripts in `shared/dbs/crud`. Discord IDs are optional for these commands.
@@ -142,3 +164,24 @@ CRUD scripts with mocked clients:
 ```sh
 node --test bots/brotherhood/services/tests/*.unit.js shared/dbs/tests/*.unit.js
 ```
+
+## Docker deployment requirements
+
+- Docker Engine and Docker Compose.
+- PostgreSQL running on the external Docker network `ttkz-network`.
+- PostgreSQL accessible through the hostname `postgres` on port `5432`.
+- Existing environment files in `shared/dbs/.env` and `bots/brotherhood/.env`.
+
+The Compose configuration overrides the database host and port for
+containerized execution. Environment files must never be committed or
+included in the Docker image.
+
+## Architecture compatibility
+
+The Brotherhood Bot supports Linux ARM64 and AMD64.
+
+The standard build script builds for the Docker host's native architecture.
+Both architectures have been built and runtime-tested locally on Apple
+Silicon, with AMD64 execution tested through emulation.
+
+Native AMD64 server deployment and performance validation remain pending.
